@@ -1,0 +1,52 @@
+name: Signed Carries research check
+on:
+  push:
+    branches: ['research/erdos396-signed-carries']
+    paths: ['research/Erdos396/**', '.github/workflows/research-signed-carries.yml']
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: research/Erdos396
+          persist-credentials: false
+      - name: Install pinned Lean environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          git init /tmp/formal-conjectures
+          git -C /tmp/formal-conjectures remote add origin https://github.com/google-deepmind/formal-conjectures.git
+          git -C /tmp/formal-conjectures fetch --depth 1 origin 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          git -C /tmp/formal-conjectures checkout --detach FETCH_HEAD
+      - name: Download Mathlib cache
+        working-directory: /tmp/formal-conjectures
+        run: lake exe cache get
+      - name: Compile research lemma and audit axioms
+        working-directory: /tmp/formal-conjectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          lean_file="$GITHUB_WORKSPACE/research/Erdos396/SignedCarries.lean"
+          lake env lean "$lean_file" 2>&1 | tee /tmp/signed-carries.log
+          python3 - <<'PY'
+          import re, pathlib
+          log = pathlib.Path('/tmp/signed-carries.log').read_text()
+          name = 'SignedCarries.signed_remainder'
+          if 'declaration uses' in log and 'sorry' in log:
+              raise SystemExit('Unproved declaration detected')
+          if f"'{name}' does not depend on any axioms" not in log:
+              m = re.search(r"'" + re.escape(name) + r"' depends on axioms: \[(.*?)\]", log, re.S)
+              if not m:
+                  raise SystemExit('Missing axiom report')
+              bad = {a.strip() for a in m.group(1).split(',')} - {'propext', 'Classical.choice', 'Quot.sound'}
+              if bad:
+                  raise SystemExit(f'Forbidden axioms: {bad}')
+          print('SIGNED REMAINDER: kernel verified; axiom audit passed')
+          PY
