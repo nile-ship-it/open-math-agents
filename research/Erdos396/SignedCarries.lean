@@ -2,9 +2,9 @@ import Mathlib
 
 /-!
 Auxiliary research for Erdős 396. Not a solution to the conjecture.
-This draft proves the local signed-remainder criterion underlying the
-polynomial carry argument. The global polynomial and valuation theorem
-is not yet formalized.
+Signed polynomial carry criteria and a prime-power block extension.
+The original six theorems were verified in CI run 46199368285;
+the new block theorems are candidates pending their own verification.
 -/
 
 namespace SignedCarries
@@ -137,3 +137,86 @@ end SignedCarries
 #print axioms SignedCarries.prefix_mod
 #print axioms SignedCarries.polynomial_position
 #print axioms SignedCarries.polynomial_valuation
+
+namespace SignedCarries
+
+/-- Every ordinary base-p position inside a p^e block has the same carry
+    sign, provided coefficients satisfy the bound in p, not just p^e. -/
+theorem prime_power_position (p : ℤ) (c : ℕ → ℤ)
+    (hp : 2 ≤ p) (hc : ∀ j, -(p-2) ≤ 2*c j ∧ 2*c j ≤ p-2)
+    {e j r b : ℕ} (hr : 1 ≤ r) (hre : r ≤ e) (hjb : j+1 ≤ b) :
+    p^(e*j+r) ≤ 2*(polyPrefix (p^e) c b % p^(e*j+r)) ↔
+      lastCoeff c (j+1) < 0 := by
+  have hpe : p ≤ p^e := by
+    simpa only [pow_one] using
+      (pow_le_pow_right₀ (show 1 ≤ p by omega) (show 1 ≤ e by omega))
+  have hpr : p ≤ p^r := by
+    simpa only [pow_one] using
+      (pow_le_pow_right₀ (show 1 ≤ p by omega) hr)
+  have hq : 2 ≤ p^e := hp.trans hpe
+  have hcoeff : ∀ i, -(p^e-2) ≤ 2*c i ∧ 2*c i ≤ p^e-2 := by
+    intro i
+    have hh := hc i
+    constructor <;> omega
+  have hh := prefix_bound (p^e) c hq hcoeff j
+  have hpos : 0 < (p^e)^j := pow_pos (by omega) _
+  have hlow := mul_le_mul_of_nonneg_right (hc j).1 hpos.le
+  have hhigh := mul_le_mul_of_nonneg_right (hc j).2 hpos.le
+  have hm : p^(e*j+r) = (p^e)^j * p^r := by rw [pow_add, pow_mul]
+  have hcompare := mul_le_mul_of_nonneg_left hpr hpos.le
+  have hsmall : -(p^(e*j+r)) < 2*polyPrefix (p^e) c (j+1) ∧
+      2*polyPrefix (p^e) c (j+1) < p^(e*j+r) := by
+    rw [hm]
+    simp only [polyPrefix]
+    constructor <;> nlinarith [hh.1, hh.2]
+  have hdvd : p^(e*j+r) ∣ (p^e)^(j+1) := by
+    rw [← pow_mul]
+    have heq : e*(j+1) = (e*j+r)+(e-r) := by
+      rw [Nat.mul_add, Nat.mul_one]
+      omega
+    rw [heq, pow_add]
+    exact dvd_mul_right _ _
+  have hmod := congrArg (fun x : ℤ => x % p^(e*j+r))
+    (prefix_mod (p^e) c hjb)
+  simp only [Int.emod_emod_of_dvd _ hdvd] at hmod
+  rw [hmod]
+  exact (signed_remainder _ _ (pow_pos (by omega) _) hsmall.1 hsmall.2).trans
+    (prefix_negative (p^e) c hq hcoeff (j+1))
+
+/-- A negative signed block guarantees at least e copies of the underlying
+    prime in the central binomial coefficient. The cutoff B must contain
+    the entire block. -/
+theorem prime_power_supply (p n B b : ℕ) (c : ℕ → ℤ)
+    (hp : p.Prime) (hc : ∀ j, -((p : ℤ)-2) ≤ 2*c j ∧ 2*c j ≤ (p : ℤ)-2)
+    {e j : ℕ} (he : 0 < e) (hjb : j+1 ≤ b)
+    (hn : (n : ℤ) = polyPrefix ((p : ℤ)^e) c b)
+    (hB : Nat.log p (n+n) < B) (hblock : e*j+e < B)
+    (hneg : lastCoeff c (j+1) < 0) :
+    p^e ∣ n.centralBinom := by
+  classical
+  apply (hp.pow_dvd_iff_le_factorization (Nat.centralBinom_ne_zero n)).mpr
+  rw [Nat.centralBinom_eq_two_mul_choose, two_mul, Nat.factorization_choose' hp hB]
+  let T := Finset.Ico (e*j+1) (e*j+e+1)
+  have hcard : T.card = e := by
+    simp [T, Nat.card_Ico]
+  have hsub : T ⊆ (Finset.Ico 1 B).filter
+      (fun k => p^k ≤ n % p^k + n % p^k) := by
+    intro k hk
+    have hk' := Finset.mem_Ico.mp hk
+    apply Finset.mem_filter.mpr
+    refine ⟨Finset.mem_Ico.mpr ⟨by omega, by omega⟩, ?_⟩
+    let r := k - e*j
+    have hr : 1 ≤ r := by dsimp [r]; omega
+    have hre : r ≤ e := by dsimp [r]; omega
+    have hkr : e*j+r = k := by dsimp [r]; omega
+    have hpz : (2 : ℤ) ≤ (p : ℤ) := by exact_mod_cast hp.two_le
+    have hcarry := (prime_power_position (p : ℤ) c hpz hc hr hre hjb).mpr hneg
+    rw [hkr, ← hn, two_mul] at hcarry
+    exact_mod_cast hcarry
+  rw [← hcard]
+  exact Finset.card_le_card hsub
+
+end SignedCarries
+
+#print axioms SignedCarries.prime_power_position
+#print axioms SignedCarries.prime_power_supply
