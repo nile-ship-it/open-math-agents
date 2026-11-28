@@ -3,8 +3,8 @@ import Mathlib
 /-!
 Auxiliary research for Erdős 396. Not a solution to the conjecture.
 Signed polynomial carry criteria and a prime-power block extension.
-The first eleven theorems were verified in CI run 46202630846.
-The large-prime obstruction below is pending its own verification.
+The first thirteen theorems were verified in CI run 46203117907.
+The sufficient window criterion is pending verification.
 -/
 
 namespace SignedCarries
@@ -377,3 +377,122 @@ end SignedCarries
 
 #print axioms SignedCarries.large_prime_obstruction
 #print axioms SignedCarries.window_prime_frontier
+
+namespace SignedCarries
+
+/-- A short shift cannot change a carry at a prime dividing the unshifted
+    integer. This is the local mechanism of the known small-prime barrier
+    (Dehorty, erdos396); no originality is claimed for this mechanism. -/
+theorem carry_shift_invariant (p t i j : ℕ) (hp : 0 < p)
+    (hd : p ∣ t) (hi : 2*i < p) (hj : 0 < j) :
+    p^j ≤ (t+i)%p^j + (t+i)%p^j ↔ p^j ≤ t%p^j + t%p^j := by
+  obtain ⟨u, rfl⟩ := hd
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j ≠ 0)
+  let a := u % p^j
+  have ha : a < p^j := Nat.mod_lt _ (pow_pos hp _)
+  have hbound : p*(a+1) ≤ p*p^j := Nat.mul_le_mul_left p (by omega)
+  have hsum : p*a+i < p*p^j := by nlinarith
+  have hiq : i < p*p^j := by omega
+  have hrem : (p*u+i) % (p*p^j) = p*a+i := by
+    rw [Nat.add_mod, Nat.mul_mod_mul_left, Nat.mod_eq_of_lt hiq]
+    change (p*a+i) % (p*p^j) = p*a+i
+    exact Nat.mod_eq_of_lt hsum
+  simp only [pow_succ', Nat.mul_mod_mul_left, hrem]
+  change p*p^j ≤ (p*a+i)+(p*a+i) ↔ p*p^j ≤ p*a+p*a
+  constructor
+  · intro h
+    by_contra! h'
+    have hgap : 2*a+1 ≤ p^j := by
+      by_contra! hh
+      have hh' : p*p^j ≤ p*(2*a) :=
+        Nat.mul_le_mul_left p (by omega)
+      nlinarith
+    have hh := Nat.mul_le_mul_left p hgap
+    nlinarith
+  · intro h
+    omega
+
+/-- Exact invariance of prime valuations under a short shift. -/
+theorem binomial_shift_invariant (p t i : ℕ) (hp : p.Prime)
+    (hd : p ∣ t) (hi : 2*i < p) :
+    (t+i).centralBinom.factorization p = t.centralBinom.factorization p := by
+  classical
+  let B := max (Nat.log p ((t+i)+(t+i))) (Nat.log p (t+t)) + 1
+  have hB1 : Nat.log p ((t+i)+(t+i)) < B := by
+    dsimp [B]
+    omega
+  have hB2 : Nat.log p (t+t) < B := by
+    dsimp [B]
+    omega
+  simp only [Nat.centralBinom_eq_two_mul_choose, two_mul]
+  rw [Nat.factorization_choose' hp hB1, Nat.factorization_choose' hp hB2]
+  congr 1
+  apply Finset.filter_congr
+  intro j hj
+  exact carry_shift_invariant p t i j hp.pos hd hi (by
+    have := (Finset.mem_Ico.mp hj).1
+    omega)
+
+/-- Sufficient condition: an individually admissible window whose small
+    prime demands are also covered is a full product-divisibility witness. -/
+theorem window_of_individual_admissibility (n m : ℕ)
+    (hm : m ≤ n)
+    (hsmall : ∀ p : ℕ, p.Prime → p ≤ 2*m →
+      (∏ i ∈ Finset.range m, (n-i)).factorization p ≤ n.centralBinom.factorization p)
+    (hindividual : ∀ i < m, n-i ∣ (n-i).centralBinom) :
+    (∏ i ∈ Finset.range m, (n-i)) ∣ n.centralBinom := by
+  classical
+  have hnz : ∀ i ∈ Finset.range m, n-i ≠ 0 := by
+    intro i hi
+    have := Finset.mem_range.mp hi
+    omega
+  have hprod : (∏ i ∈ Finset.range m, (n-i)) ≠ 0 :=
+    Finset.prod_ne_zero_iff.mpr hnz
+  apply (Nat.factorization_le_iff_dvd hprod (Nat.centralBinom_ne_zero n)).mp
+  intro p
+  by_cases hp : p.Prime
+  · by_cases hps : p ≤ 2*m
+    · exact hsmall p hp hps
+    · rw [Nat.factorization_prod_apply hnz]
+      by_cases hex : ∃ i ∈ Finset.range m, p ∣ n-i
+      · obtain ⟨i, hi, hdi⟩ := hex
+        have hil := Finset.mem_range.mp hi
+        have hsingle : ∀ j ∈ Finset.range m, j ≠ i → ¬ p ∣ n-j := by
+          intro j hj hne hdj
+          have hjl := Finset.mem_range.mp hj
+          by_cases hji : j ≤ i
+          · have hd := Nat.dvd_sub hdj hdi
+            have heq : n-j-(n-i) = i-j := by omega
+            rw [heq] at hd
+            have hh := Nat.le_of_dvd (show 0 < i-j by omega) hd
+            omega
+          · have hd := Nat.dvd_sub hdi hdj
+            have heq : n-i-(n-j) = j-i := by omega
+            rw [heq] at hd
+            have hh := Nat.le_of_dvd (show 0 < j-i by omega) hd
+            omega
+        rw [Finset.sum_eq_single i]
+        · have hle := (Nat.factorization_le_iff_dvd (hnz i hi)
+              (Nat.centralBinom_ne_zero (n-i))).mpr (hindividual i hil)
+          have he := binomial_shift_invariant p (n-i) i hp hdi (by omega)
+          rw [Nat.sub_add_cancel (show i ≤ n by omega)] at he
+          rw [he]
+          exact hle p
+        · intro j hj hne
+          exact Nat.factorization_eq_zero_of_not_dvd (hsingle j hj hne)
+        · intro h
+          exact (h hi).elim
+      · have hz : ∀ i ∈ Finset.range m, (n-i).factorization p = 0 := by
+          intro i hi
+          apply Nat.factorization_eq_zero_of_not_dvd
+          exact fun hd => hex ⟨i, hi, hd⟩
+        rw [Finset.sum_eq_zero hz]
+        exact Nat.zero_le _
+  · rw [Nat.factorization_eq_zero_of_not_prime _ hp]
+    exact Nat.zero_le _
+
+end SignedCarries
+
+#print axioms SignedCarries.carry_shift_invariant
+#print axioms SignedCarries.binomial_shift_invariant
+#print axioms SignedCarries.window_of_individual_admissibility
