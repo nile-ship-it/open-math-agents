@@ -236,17 +236,17 @@ theorem complement_valuation (p a b L : ℕ) (hp : p.Prime)
     by_contra! h
     have hdiv := (hp.pow_dvd_iff_le_factorization ha).mpr h
     have hsub : p^L ∣ b := by
-      simpa using Nat.dvd_sub' hd hdiv
+      simpa using Nat.dvd_sub hd hdiv
     exact (not_le_of_gt hs) (Nat.le_of_dvd (Nat.pos_of_ne_zero hb) hsub)
   apply le_antisymm
   · have hd1 := Nat.pow_dvd_of_le_of_pow_dvd haL.le hd
     have hd2 := (hp.pow_dvd_iff_le_factorization ha).mpr (le_refl (a.factorization p))
     apply (hp.pow_dvd_iff_le_factorization hb).mp
-    simpa using Nat.dvd_sub' hd1 hd2
+    simpa using Nat.dvd_sub hd1 hd2
   · have hd1 := Nat.pow_dvd_of_le_of_pow_dvd hbL.le hd
     have hd2 := (hp.pow_dvd_iff_le_factorization hb).mpr (le_refl (b.factorization p))
     apply (hp.pow_dvd_iff_le_factorization ha).mp
-    simpa using Nat.dvd_sub' hd1 hd2
+    simpa using Nat.dvd_sub hd1 hd2
 
 /-- A prescribed prime can be fully supplied for an arbitrary-length window
     by requiring a sufficiently large prime power to divide n+1. -/
@@ -299,7 +299,8 @@ theorem finite_prime_control (m : ℕ) (S : Finset ℕ)
     have h1 : m < 2^m := Nat.lt_two_pow_self
     have h2 : 2^m ≤ p^m := Nat.pow_le_pow_left hprime.two_le _
     have h3 : m ≤ L := by dsimp [L]; nlinarith
-    have h4 : p^m ≤ p^L := pow_le_pow_right₀ (by omega) h3
+    have hp1 : 1 ≤ p := le_trans (by decide : 1 ≤ 2) hprime.two_le
+    have h4 : p^m ≤ p^L := pow_le_pow_right₀ hp1 h3
     omega
   have hbudget : (∑ i ∈ Finset.range m, (i+1).factorization p) ≤ L := by
     calc
