@@ -3,8 +3,8 @@ import Mathlib
 /-!
 Auxiliary research for Erdős 396. Not a solution to the conjecture.
 Signed polynomial carry criteria and a prime-power block extension.
-The original six theorems were verified in CI run 46199368285;
-the new block theorems are candidates pending their own verification.
+The first eleven theorems were verified in CI run 46202630846.
+The large-prime obstruction below is pending its own verification.
 -/
 
 namespace SignedCarries
@@ -319,3 +319,61 @@ end SignedCarries
 #print axioms SignedCarries.complement_valuation
 #print axioms SignedCarries.local_window_supply
 #print axioms SignedCarries.finite_prime_control
+
+namespace SignedCarries
+
+/-- A prime above the square-root carry frontier cannot supply itself
+    when it divides a near-terminal factor and its residue is below half. -/
+theorem large_prime_obstruction (p n i : ℕ) (hp : p.Prime)
+    (hi : i ≤ n) (hsmall : 2*i < p) (hlarge : n+n < p^2)
+    (hd : p ∣ n-i) :
+    ¬ p ∣ n.centralBinom := by
+  have hip : i < p := by omega
+  have hmod : n % p = i := by
+    calc
+      n % p = (n-i+i) % p := by rw [Nat.sub_add_cancel hi]
+      _ = i := by
+        rw [Nat.add_mod, Nat.mod_eq_zero_of_dvd hd, zero_add]
+        simp [Nat.mod_eq_of_lt hip]
+  have hlog : Nat.log p (n+n) < 2 :=
+    Nat.log_lt_of_lt_pow' (by decide : (2 : ℕ) ≠ 0) hlarge
+  have hzero : n.centralBinom.factorization p = 0 := by
+    rw [Nat.centralBinom_eq_two_mul_choose, two_mul, Nat.factorization_choose' hp hlog]
+    have hf : (Finset.Ico 1 2).filter
+        (fun j => p^j ≤ n % p^j + n % p^j) = ∅ := by
+      ext j
+      constructor
+      · intro hj
+        have h := Finset.mem_filter.mp hj
+        have hj' := Finset.mem_Ico.mp h.1
+        have hje : j = 1 := by omega
+        have hcarry := h.2
+        rw [hje, pow_one, hmod] at hcarry
+        exact False.elim (by omega)
+      · intro hj
+        simp at hj
+    rw [hf]
+    simp
+  intro hdiv
+  have hpos := hp.factorization_pos_of_dvd (Nat.centralBinom_ne_zero n) hdiv
+  omega
+
+/-- Necessary condition for any successful positive descending window:
+    every prime above twice its maximal offset must lie below the
+    square-root carry frontier. -/
+theorem window_prime_frontier (p n m i : ℕ) (hp : p.Prime)
+    (hm : m ≤ n) (hi : i < m) (hsmall : 2*(m-1) < p)
+    (hd : p ∣ n-i)
+    (hwin : (∏ j ∈ Finset.range m, (n-j)) ∣ n.centralBinom) :
+    p^2 ≤ n+n := by
+  by_contra! hlarge
+  have hsmall' : 2*i < p := by omega
+  have hfactor : (n-i) ∣ (∏ j ∈ Finset.range m, (n-j)) :=
+    Finset.dvd_prod_of_mem (fun j => n-j) (Finset.mem_range.mpr hi)
+  exact (large_prime_obstruction p n i hp (by omega) hsmall' hlarge hd)
+    (hd.trans (hfactor.trans hwin))
+
+end SignedCarries
+
+#print axioms SignedCarries.large_prime_obstruction
+#print axioms SignedCarries.window_prime_frontier
