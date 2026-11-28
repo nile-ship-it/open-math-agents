@@ -175,7 +175,7 @@ theorem prime_power_position (p : ℤ) (c : ℕ → ℤ)
       rw [Nat.mul_add, Nat.mul_one]
       omega
     rw [heq, pow_add]
-    exact ⟨p^(e-r), rfl⟩
+    exact ⟨p^(e-r), by simp only [pow_add]⟩
   have hmod := congrArg (fun x : ℤ => x % p^(e*j+r))
     (prefix_mod (p^e) c hjb)
   simp only [Int.emod_emod_of_dvd _ hdvd] at hmod
