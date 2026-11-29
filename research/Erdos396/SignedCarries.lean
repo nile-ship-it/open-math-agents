@@ -496,3 +496,71 @@ end SignedCarries
 #print axioms SignedCarries.carry_shift_invariant
 #print axioms SignedCarries.binomial_shift_invariant
 #print axioms SignedCarries.window_of_individual_admissibility
+
+namespace SignedCarries
+
+/-- A sufficiently long run of individually admissible positive integers
+    contains a full window witness. No density or distribution within
+    the run is required. -/
+theorem admissible_run_reduction
+    (hRuns : ∀ R : ℕ, ∃ a : ℕ, 0 < a ∧
+      ∀ t : ℕ, a ≤ t → t < a+R → t ∣ t.centralBinom) :
+    ∀ m : ℕ, ∃ n : ℕ, m ≤ n ∧
+      (∏ i ∈ Finset.range m, (n-i)) ∣ n.centralBinom := by
+  classical
+  intro m
+  let L := (m+1)^2
+  let S := (Finset.range (2*m+1)).filter Nat.Prime
+  let M := ∏ p ∈ S, p^L
+  have hM : 0 < M := by
+    dsimp [M]
+    exact Finset.prod_pos fun p hp =>
+      pow_pos (Finset.mem_filter.mp hp).2.pos _
+  obtain ⟨a, ha, hall⟩ := hRuns (m+M)
+  let N := ((a+m)/M+1)*M
+  let n := N-1
+  have hqr := Nat.mod_add_div (a+m) M
+  have hrem := Nat.mod_lt (a+m) hM
+  have hN : N = (a+m)/M*M+M := by
+    dsimp [N]
+    rw [Nat.add_mul, Nat.one_mul]
+  have hdiv : (a+m)/M*M = M*((a+m)/M) := Nat.mul_comm _ _
+  have hlo : a+m ≤ N := by omega
+  have hhi : N ≤ a+m+M := by omega
+  have hn : n+1 = N := by dsimp [n]; omega
+  have hmn : m ≤ n := by omega
+  refine ⟨n, hmn, window_of_individual_admissibility n m hmn ?_ ?_⟩
+  · intro p hp hps
+    have hpS : p ∈ S := Finset.mem_filter.mpr
+      ⟨Finset.mem_range.mpr (by omega), hp⟩
+    have hpd : p^L ∣ M := Finset.dvd_prod_of_mem (fun p => p^L) hpS
+    have hMd : M ∣ N := by
+      dsimp [N]
+      exact ⟨(a+m)/M+1, Nat.mul_comm _ _⟩
+    have hnd : p^L ∣ n+1 := by
+      rw [hn]
+      exact hpd.trans hMd
+    have hsize : m < p^L := by
+      have h1 : m < 2^m := Nat.lt_two_pow_self
+      have h2 : 2^m ≤ p^m := Nat.pow_le_pow_left hp.two_le _
+      have h3 : m ≤ L := by dsimp [L]; nlinarith
+      have hp1 : 1 ≤ p := le_trans (by decide : 1 ≤ 2) hp.two_le
+      have h4 : p^m ≤ p^L := pow_le_pow_right₀ hp1 h3
+      omega
+    have hbudget : (∑ i ∈ Finset.range m, (i+1).factorization p) ≤ L := by
+      calc
+        _ ≤ ∑ _i ∈ Finset.range m, m := by
+          apply Finset.sum_le_sum
+          intro i hi
+          have hil := Finset.mem_range.mp hi
+          have hval := Nat.factorization_lt p (show i+1 ≠ 0 by omega)
+          omega
+        _ = m*m := by simp
+        _ ≤ L := by dsimp [L]; nlinarith
+    exact local_window_supply p n m L hp hmn hsize hnd hbudget
+  · intro i hi
+    apply hall (n-i) <;> omega
+
+end SignedCarries
+
+#print axioms SignedCarries.admissible_run_reduction
