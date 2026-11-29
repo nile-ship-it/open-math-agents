@@ -783,3 +783,62 @@ end SignedCarries
 #print axioms SignedCarries.negative_linear_block_carry
 #print axioms SignedCarries.negative_linear_block_supply
 #print axioms SignedCarries.square_plus_factor_supply
+
+namespace SignedCarries
+
+/-- Strengthened prime-power frontier: if a required prime power divides
+    a near-terminal factor, the carry positions below that power cannot
+    supply it. At least as many further positions must be available. -/
+theorem prime_power_frontier (p n i e : ℕ) (hp : p.Prime)
+    (he : 0 < e) (hi : i ≤ n) (hsmall : 2*i < p)
+    (hd : p^e ∣ n-i) (hs : p^e ∣ n.centralBinom) :
+    p^(2*e) ≤ n+n := by
+  by_contra! hlarge
+  have hlog : Nat.log p (n+n) < 2*e :=
+    Nat.log_lt_of_lt_pow' (by omega : 2*e ≠ 0) hlarge
+  have hsupply := (hp.pow_dvd_iff_le_factorization (Nat.centralBinom_ne_zero n)).mp hs
+  rw [Nat.centralBinom_eq_two_mul_choose, two_mul, Nat.factorization_choose' hp hlog] at hsupply
+  classical
+  have hsub : ((Finset.Ico 1 (2*e)).filter
+      (fun j => p^j ≤ n % p^j + n % p^j)) ⊆ Finset.Ico (e+1) (2*e) := by
+    intro j hj
+    have h := Finset.mem_filter.mp hj
+    have hj' := Finset.mem_Ico.mp h.1
+    apply Finset.mem_Ico.mpr
+    refine ⟨?_, hj'.2⟩
+    by_contra! hje
+    have hdj : p^j ∣ n-i := Nat.pow_dvd_of_le_of_pow_dvd (by omega : j ≤ e) hd
+    have hp1 : 1 ≤ p := le_trans (by decide : 1 ≤ 2) hp.two_le
+    have hpp : p ≤ p^j := by
+      simpa only [pow_one] using (pow_le_pow_right₀ hp1 hj'.1)
+    have hij : i < p^j := by omega
+    have hmod : n % p^j = i := by
+      calc
+        n % p^j = (n-i+i) % p^j := by rw [Nat.sub_add_cancel hi]
+        _ = i := by
+          rw [Nat.add_mod, Nat.mod_eq_zero_of_dvd hdj, zero_add]
+          simp [Nat.mod_eq_of_lt hij]
+    have hc := h.2
+    rw [hmod] at hc
+    omega
+  have hcard := Finset.card_le_card hsub
+  have hsz : (Finset.Ico (e+1) (2*e)).card = 2*e-(e+1) := by
+    simp [Nat.card_Ico]
+  rw [hsz] at hcard
+  omega
+
+/-- The strengthened frontier is necessary for a full window witness. -/
+theorem window_prime_power_frontier (p n m i e : ℕ) (hp : p.Prime)
+    (hm : m ≤ n) (hi : i < m) (he : 0 < e)
+    (hsmall : 2*i < p) (hd : p^e ∣ n-i)
+    (hw : (∏ j ∈ Finset.range m, (n-j)) ∣ n.centralBinom) :
+    p^(2*e) ≤ n+n := by
+  have hf : (n-i) ∣ (∏ j ∈ Finset.range m, (n-j)) :=
+    Finset.dvd_prod_of_mem (fun j => n-j) (Finset.mem_range.mpr hi)
+  exact prime_power_frontier p n i e hp he (by omega) hsmall hd
+    (hd.trans (hf.trans hw))
+
+end SignedCarries
+
+#print axioms SignedCarries.prime_power_frontier
+#print axioms SignedCarries.window_prime_power_frontier
