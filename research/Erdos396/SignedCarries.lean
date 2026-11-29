@@ -564,3 +564,116 @@ theorem admissible_run_reduction
 end SignedCarries
 
 #print axioms SignedCarries.admissible_run_reduction
+
+namespace SignedCarries
+
+/-- Chinese remainder construction of simultaneous perfect-power ratios,
+    with an independently prescribed modulus. This is an algebraic
+    variant of the Balog--Wooley smooth-number construction, not a proof
+    that its outputs satisfy the remaining large-prime carry conditions. -/
+theorem simultaneous_power_ratios (m M : ℕ) (hM : m < M)
+    (d : ℕ → ℕ) (hd : ∀ i < m, 1 < d i)
+    (hcop : (↑(Finset.range m) : Set ℕ).Pairwise
+      (Function.onFun Nat.Coprime d)) :
+    ∃ X : ℕ, m < X ∧ M ∣ X ∧
+      ∀ i < m, ∃ y : ℕ, X = (i+1)*y^(d i) := by
+  classical
+  let S := Finset.range m
+  have hd0 : ∀ i ∈ S, d i ≠ 0 := by
+    intro i hi
+    have hh := hd i (Finset.mem_range.mp hi)
+    omega
+  let D := ∏ i ∈ S, d i
+  let E (i : ℕ) := (Nat.chineseRemainderOfFinset
+    (fun j => if i = j then 1 else 0) d S hd0 hcop).1
+  let X := M^D * (∏ i ∈ S, (i+1)^E i)
+  have hD : 0 < D := Finset.prod_pos (fun i hi => Nat.pos_of_ne_zero (hd0 i hi))
+  have hX : 0 < X := by
+    dsimp only [X]
+    exact Nat.mul_pos (pow_pos (by omega) _)
+      (Finset.prod_pos fun i _ => pow_pos (by omega) _)
+  have hMX : M ∣ X := by
+    have hpow : M ∣ M^D := by
+      obtain ⟨k,hk⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hD)
+      rw [hk, pow_succ]
+      exact ⟨M^k, mul_comm _ _⟩
+    exact hpow.trans (dvd_mul_right _ _)
+  refine ⟨X, hM.trans (Nat.le_of_dvd hX hMX), hMX, ?_⟩
+  intro j hj
+  have hjS : j ∈ S := Finset.mem_range.mpr hj
+  have hjd := hd j hj
+  have hmod (i : ℕ) : E i % d j = if i = j then 1 else 0 := by
+    have hh := (Nat.chineseRemainderOfFinset
+      (fun k => if i = k then 1 else 0) d S hd0 hcop).2 j hjS
+    change E i % d j = (if i = j then 1 else 0) % d j at hh
+    exact hh.trans (Nat.mod_eq_of_lt (by split <;> omega))
+  have heq (i : ℕ) : E i = d j * (E i / d j) + (if i = j then 1 else 0) := by
+    have hh := Nat.mod_add_div (E i) (d j)
+    rw [hmod i] at hh
+    omega
+  let Y := ∏ i ∈ S, (i+1)^(E i / d j)
+  have hpowers : (∏ i ∈ S, (i+1)^E i) =
+      (∏ i ∈ S, ((i+1)^(E i / d j))^(d j)) *
+      (∏ i ∈ S, (i+1)^(if i = j then 1 else 0)) := by
+    rw [← Finset.prod_mul_distrib]
+    apply Finset.prod_congr rfl
+    intro i hi
+    calc
+      (i+1)^E i = (i+1)^(d j * (E i / d j) + (if i = j then 1 else 0)) :=
+        congrArg (fun e : ℕ => (i+1)^e) (heq i)
+      _ = ((i+1)^(E i / d j))^(d j) * (i+1)^(if i = j then 1 else 0) := by
+        rw [pow_add, Nat.mul_comm (d j) (E i / d j), pow_mul]
+  have hY : (∏ i ∈ S, ((i+1)^(E i / d j))^(d j)) = Y^(d j) := by
+    dsimp only [Y]
+    simp only [Finset.prod_pow]
+  have hsingle : (∏ i ∈ S, (i+1)^(if i = j then 1 else 0)) = j+1 := by
+    rw [Finset.prod_eq_single j]
+    · simp
+    · intro i hi hne
+      simp [hne]
+    · intro h
+      exact (h hjS).elim
+  have hDj : d j ∣ D := Finset.dvd_prod_of_mem d hjS
+  obtain ⟨v,hv⟩ := hDj
+  have hMD : M^D = (M^v)^(d j) := by
+    rw [hv, Nat.mul_comm (d j) v, pow_mul]
+  refine ⟨M^v*Y, ?_⟩
+  change M^D * (∏ i ∈ S, (i+1)^E i) = (j+1)*(M^v*Y)^(d j)
+  rw [hMD, hpowers, hY, hsingle, mul_pow]
+  ac_rfl
+
+/-- If the prescribed modulus contains all the required prime powers,
+    every prime in the finite set is covered. -/
+theorem small_prime_control_of_modulus (n m : ℕ) (S : Finset ℕ)
+    (hS : ∀ p ∈ S, p.Prime) (hm : m ≤ n)
+    (hM : (∏ p ∈ S, p^((m+1)^2)) ∣ n+1) :
+    ∀ p ∈ S, (∏ i ∈ Finset.range m, (n-i)).factorization p ≤
+      n.centralBinom.factorization p := by
+  intro p hpS
+  have hp := hS p hpS
+  let L := (m+1)^2
+  have hpd : p^L ∣ n+1 :=
+    (Finset.dvd_prod_of_mem (fun q => q^L) hpS).trans hM
+  have hsize : m < p^L := by
+    have h1 : m < 2^m := Nat.lt_two_pow_self
+    have h2 : 2^m ≤ p^m := Nat.pow_le_pow_left hp.two_le _
+    have h3 : m ≤ L := by dsimp [L]; nlinarith
+    have hp1 : 1 ≤ p := le_trans (by decide : 1 ≤ 2) hp.two_le
+    have h4 : p^m ≤ p^L := pow_le_pow_right₀ hp1 h3
+    omega
+  have hbudget : (∑ i ∈ Finset.range m, (i+1).factorization p) ≤ L := by
+    calc
+      _ ≤ ∑ _i ∈ Finset.range m, m := by
+        apply Finset.sum_le_sum
+        intro i hi
+        have hil := Finset.mem_range.mp hi
+        have hval := Nat.factorization_lt p (show i+1 ≠ 0 by omega)
+        omega
+      _ = m*m := by simp
+      _ ≤ L := by dsimp [L]; nlinarith
+  exact local_window_supply p n m L hp hm hsize hpd hbudget
+
+end SignedCarries
+
+#print axioms SignedCarries.simultaneous_power_ratios
+#print axioms SignedCarries.small_prime_control_of_modulus
