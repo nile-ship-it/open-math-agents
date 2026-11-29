@@ -678,3 +678,108 @@ end SignedCarries
 
 #print axioms SignedCarries.simultaneous_power_ratios
 #print axioms SignedCarries.small_prime_control_of_modulus
+
+namespace SignedCarries
+
+/-- A signed negative block guarantees carries at every position inside
+    the next p^e block, irrespective of all higher coefficients. -/
+theorem negative_linear_block_carry (p : ℤ) (a c z : ℤ) (e r : ℕ)
+    (hp : 2 ≤ p) (hr : 1 ≤ r) (hre : r ≤ e)
+    (ha : 0 ≤ a) (hab : a < p^e) (hc : 1 ≤ c) (hcb : 2*c < p) :
+    p^(e+r) ≤ 2*((a-c*p^e+z*p^(e+e)) % p^(e+r)) := by
+  have hpos : 0 < p^e := pow_pos (by omega) _
+  have hpr : p ≤ p^r := by
+    simpa only [pow_one] using
+      (pow_le_pow_right₀ (show 1 ≤ p by omega) hr)
+  have hq : 0 < p^(e+r) := pow_pos (by omega) _
+  have hcmp := mul_le_mul_of_nonneg_left hpr hpos.le
+  have hgap := mul_lt_mul_of_pos_right hcb hpos
+  have hc' := mul_le_mul_of_nonneg_right hc hpos.le
+  have hs : a-c*p^e < 0 := by nlinarith
+  have hl : -(p^(e+r)) < 2*(a-c*p^e) := by
+    rw [pow_add]
+    nlinarith
+  have hu : 2*(a-c*p^e) < p^(e+r) := by omega
+  have hpow : p^(e+e) = p^(e+r)*p^(e-r) := by
+    rw [← pow_add]
+    congr 1
+    omega
+  have hz : (z*p^(e+e)) % p^(e+r) = 0 := by
+    rw [hpow, show z*(p^(e+r)*p^(e-r)) = (z*p^(e-r))*p^(e+r) by ring, Int.mul_emod]
+    simp
+  have hmod : (a-c*p^e+z*p^(e+e)) % p^(e+r) =
+      (a-c*p^e) % p^(e+r) := by
+    rw [Int.add_emod, hz]
+    simp
+  rw [hmod]
+  exact (signed_remainder _ _ hq hl hu).mpr hs
+
+/-- A negative linear block supplies p^e even if its higher coefficient
+    is arbitrarily large. -/
+theorem negative_linear_block_supply (p n e : ℕ) (a c z : ℤ)
+    (hp : p.Prime) (he : 0 < e)
+    (ha : 0 ≤ a) (hab : a < (p : ℤ)^e)
+    (hc : 1 ≤ c) (hcb : 2*c < (p : ℤ))
+    (hn : (n : ℤ) = a-c*(p : ℤ)^e+z*(p : ℤ)^(e+e)) :
+    p^e ∣ n.centralBinom := by
+  classical
+  apply (hp.pow_dvd_iff_le_factorization (Nat.centralBinom_ne_zero n)).mpr
+  let B := max (Nat.log p (n+n)) (e+e)+1
+  have hB : Nat.log p (n+n) < B := by dsimp [B]; omega
+  have hblock : e+e < B := by dsimp [B]; omega
+  rw [Nat.centralBinom_eq_two_mul_choose, two_mul, Nat.factorization_choose' hp hB]
+  let T := Finset.Ico (e+1) (e+e+1)
+  have hcard : T.card = e := by simp [T, Nat.card_Ico]
+  have hsub : T ⊆ (Finset.Ico 1 B).filter
+      (fun k => p^k ≤ n % p^k + n % p^k) := by
+    intro k hk
+    have hk' := Finset.mem_Ico.mp hk
+    apply Finset.mem_filter.mpr
+    refine ⟨Finset.mem_Ico.mpr ⟨by omega, by omega⟩, ?_⟩
+    let r := k-e
+    have hr : 1 ≤ r := by dsimp [r]; omega
+    have hre : r ≤ e := by dsimp [r]; omega
+    have hkr : e+r = k := by dsimp [r]; omega
+    have hpz : (2 : ℤ) ≤ (p : ℤ) := by exact_mod_cast hp.two_le
+    have hcarry := negative_linear_block_carry (p : ℤ) a c z e r hpz hr hre ha hab hc hcb
+    rw [hkr, ← hn, two_mul] at hcarry
+    exact_mod_cast hcarry
+  rw [← hcard]
+  exact Finset.card_le_card hsub
+
+/-- Large prime powers in the positive-shift factor of a square are
+    automatically supplied, when the cofactor is small enough. -/
+theorem square_plus_factor_supply (p n e a y h : ℕ)
+    (hp : p.Prime) (he : 0 < e) (ha : 0 < a) (hh : 0 < h)
+    (hy : y+1 = p^e*h) (hn : n+1 = a*y^2)
+    (hsmall : 4*a*h < p) :
+    p^e ∣ n.centralBinom := by
+  have hp1 : 1 ≤ p := le_trans (by decide : 1 ≤ 2) hp.two_le
+  have hpe : p ≤ p^e := by
+    simpa only [pow_one] using (pow_le_pow_right₀ hp1 (show 1 ≤ e by omega))
+  have hpa : a < p := by nlinarith
+  have haz : (0 : ℤ) < (a : ℤ) := by exact_mod_cast ha
+  have hhz : (0 : ℤ) < (h : ℤ) := by exact_mod_cast hh
+  have hsmallz : 4*(a : ℤ)*(h : ℤ) < (p : ℤ) := by exact_mod_cast hsmall
+  have hpez : (p : ℤ) ≤ (p : ℤ)^e := by exact_mod_cast hpe
+  have hpaz : (a : ℤ) < (p : ℤ) := by exact_mod_cast hpa
+  have hyz : (y : ℤ) + 1 = (p : ℤ)^e*(h : ℤ) := by exact_mod_cast hy
+  have hnz : (n : ℤ) + 1 = (a : ℤ)*(y : ℤ)^2 := by exact_mod_cast hn
+  apply negative_linear_block_supply p n e ((a : ℤ)-1) (2*(a : ℤ)*(h : ℤ))
+    ((a : ℤ)*(h : ℤ)^2) hp he
+  · omega
+  · omega
+  · nlinarith
+  · nlinarith
+  · have hy' : (y : ℤ) = (p : ℤ)^e*(h : ℤ)-1 := by omega
+    rw [hy'] at hnz
+    rw [pow_add]
+    linarith [show (a : ℤ)*((p : ℤ)^e*(h : ℤ)-1)^2 =
+      ((a : ℤ)-1)-2*(a : ℤ)*(h : ℤ)*(p : ℤ)^e+
+      (a : ℤ)*(h : ℤ)^2*((p : ℤ)^e*(p : ℤ)^e)+1 by ring]
+
+end SignedCarries
+
+#print axioms SignedCarries.negative_linear_block_carry
+#print axioms SignedCarries.negative_linear_block_supply
+#print axioms SignedCarries.square_plus_factor_supply
