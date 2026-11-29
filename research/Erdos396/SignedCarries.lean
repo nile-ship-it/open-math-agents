@@ -598,7 +598,8 @@ theorem simultaneous_power_ratios (m M : ℕ) (hM : m < M)
       rw [hk, pow_succ]
       exact ⟨M^k, mul_comm _ _⟩
     exact hpow.trans (dvd_mul_right _ _)
-  refine ⟨X, hM.trans (Nat.le_of_dvd hX hMX), hMX, ?_⟩
+  have hle : M ≤ X := Nat.le_of_dvd hX hMX
+  refine ⟨X, lt_of_lt_of_le hM hle, hMX, ?_⟩
   intro j hj
   have hjS : j ∈ S := Finset.mem_range.mpr hj
   have hjd := hd j hj
